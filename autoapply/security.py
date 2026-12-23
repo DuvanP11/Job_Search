@@ -59,8 +59,8 @@ def validar_config_perfil(config: Dict[str, Any]) -> List[str]:
     if puntuacion < 0 or puntuacion > 100:
         errores.append('puntuacion_minima debe estar entre 0 y 100.')
     cargos = config.get('cargos') or []
-    if not isinstance(cargos, list) or not any(str(c).strip() for c in cargos):
-        errores.append('Debes configurar al menos un cargo objetivo.')
+    if not config.get('cargos_ia') and (not isinstance(cargos, list) or not any(str(c).strip() for c in cargos)):
+        errores.append('Debes configurar al menos un cargo objetivo (o dejar que la IA los sugiera).')
     portales = config.get('portales') or []
     if not isinstance(portales, list) or not portales:
         errores.append('Debes seleccionar al menos un portal habilitado.')

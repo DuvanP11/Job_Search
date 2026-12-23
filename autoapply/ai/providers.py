@@ -9,6 +9,7 @@ from typing import Optional
 
 import requests
 
+from .anthropic_provider import AnthropicProvider
 from .base import AIError, AIProvider
 
 
@@ -122,35 +123,6 @@ class OpenRouterProvider(OpenAICompatProvider):
     _env_clave = 'OPENROUTER_API_KEY'
     _env_modelo = 'OPENROUTER_MODEL'
     _defecto = 'meta-llama/llama-3.3-70b-instruct:free'
-
-
-class AnthropicProvider(AIProvider):
-    clave = 'anthropic'
-    nombre = 'Anthropic'
-
-    def __init__(self, modelo=None, api_key=None):
-        self.api_key = api_key or os.getenv('ANTHROPIC_API_KEY', '')
-        super().__init__(modelo or os.getenv('ANTHROPIC_MODEL'))
-
-    def modelo_por_defecto(self):
-        return 'claude-haiku-5-5'
-
-    def configurado(self):
-        return bool(self.api_key)
-
-    def generar(self, prompt, sistema='', json_mode=False, max_tokens=1500, temperatura=0.2):
-        if not self.api_key:
-            raise AIError('Falta ANTHROPIC_API_KEY')
-        payload = {'model': self.modelo, 'max_tokens': max_tokens, 'temperature': temperatura,
-                   'messages': [{'role': 'user', 'content': prompt}]}
-        if sistema:
-            payload['system'] = sistema
-        data = _post('https://api.anthropic.com/v1/messages', json=payload,
-                     headers={'x-api-key': self.api_key, 'anthropic-version': '2023-06-01'})
-        try:
-            return ''.join(b.get('text', '') for b in data['content'] if b.get('type') == 'text')
-        except (KeyError, TypeError) as exc:
-            raise AIError('Formato de respuesta inesperado') from exc
 
 
 REGISTRO = {

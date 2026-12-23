@@ -25,3 +25,9 @@ python-docx==1.1.0
 
 # Documentos personalizados (PDF)
 reportlab>=4.2
+
+# Claude (Anthropic) — proveedor de IA opcional; se activa con ANTHROPIC_API_KEY
+anthropic>=2.25,<3
+
+# Zonas horarias en Windows (en Linux ya vienen del sistema)
+tzdata

@@ -122,6 +122,8 @@ def perfil():
         config['nombre'] = request.form.get('nombre_perfil', 'Perfil principal')
         config['cargos'] = [c.strip() for c in request.form.get('cargos', '').split('\n') if c.strip()]
         config['sinonimos'] = [c.strip() for c in request.form.get('sinonimos', '').split('\n') if c.strip()]
+        config['cargos_ia'] = request.form.get('cargos_ia') == '1'
+        config['matching_ia'] = request.form.get('matching_ia') == '1'
         config['keywords_obligatorias'] = [c.strip() for c in request.form.get('keywords_obligatorias', '').split('\n') if c.strip()]
         config['keywords_excluyentes'] = [c.strip() for c in request.form.get('keywords_excluyentes', '').split('\n') if c.strip()]
         config['ciudad'] = request.form.get('ciudad', '')

@@ -69,7 +69,7 @@ class Orquestador:
     def descubrir(self, owner) -> Dict[str, Any]:
         perfil, cand = self._perfil(owner), obtener_perfil_profesional(owner)
         cfg = perfil['config']
-        if not cfg.get('cargos') or not cfg.get('portales'):
+        if not (cfg.get('cargos') or cfg.get('cargos_ia')) or not cfg.get('portales'):
             self._log(owner, 'descubrir_omitido', 'Falta configurar cargos o portales.', 'warning')
             return {'nuevas': 0, 'omitido': True}
         r = self.engine.descubrir(owner, perfil, cand)

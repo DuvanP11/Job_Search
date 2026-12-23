@@ -103,6 +103,8 @@ PORTALES_NO_DISPONIBLES = {
 # ==================== CONFIGURACIÓN POR DEFECTO ====================
 DEFAULT_PROFILE_CONFIG: Dict[str, Any] = {
     'cargos': [],
+    'cargos_ia': False,                 # la IA propone cargos según experiencia y estudios
+    'matching_ia': False,               # la IA re-puntúa las ofertas que pasan los filtros
     'sinonimos': [],
     'keywords_obligatorias': [],
     'keywords_excluyentes': [],

@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional
 # Tareas que pueden usar un proveedor/modelo distinto.
 TAREAS = (
     'extraccion_cv',
+    'busqueda',
     'clasificacion',
     'matching',
     'documentos',

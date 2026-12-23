@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from .adapters import obtener_adapter
+from . import ia_agente
 from .dedupe import buscar_duplicado, marcar_historial, ya_postulado
 from .jobs import normalizar_job
 from .models import ESTADOS
@@ -22,13 +23,36 @@ class AutoApplyEngine:
     def __init__(self, store=None):
         self.store = store or get_store()
 
+    def _router(self, user_id, router=None):
+        if router is not None:
+            return router
+        from .ai import router_para_usuario
+        return router_para_usuario(self.store, user_id)
+
     def descubrir(self, user_id: Any, profile: Dict[str, Any],
-                  candidate: Dict[str, Any]) -> Dict[str, Any]:
-        config = profile.get('config') or {}
+                  candidate: Dict[str, Any], router=None) -> Dict[str, Any]:
+        config = dict(profile.get('config') or {})
         portales = config.get('portales') or []
         nuevas = []
         errores = []
         advertencias = []
+        cargos_ia: Dict[str, Any] = {}
+        usa_ia = config.get('cargos_ia') or config.get('matching_ia')
+        router = self._router(user_id, router) if usa_ia else None
+
+        # La IA propone cargos según tu experiencia y estudios; se suman a los tuyos.
+        if config.get('cargos_ia'):
+            cargos_ia = ia_agente.sugerir_cargos(candidate, config, router)
+            if cargos_ia:
+                config['cargos'] = list(dict.fromkeys([*(config.get('cargos') or []), *cargos_ia['cargos']]))
+                config['sinonimos'] = list(dict.fromkeys([*(config.get('sinonimos') or []),
+                                                          *cargos_ia['sinonimos']]))
+                advertencias.append('Cargos sugeridos por IA: ' + (', '.join(cargos_ia['cargos']) or '—'))
+            elif not config.get('cargos'):
+                errores.append('No hay cargos configurados y la IA no pudo sugerirlos '
+                               '(revisa tu perfil profesional y la configuración de IA).')
+            profile = {**profile, 'config': config}
+        evaluaciones_ia = 0
 
         for portal in portales:
             adapter = obtener_adapter(portal)
@@ -50,6 +74,20 @@ class AutoApplyEngine:
                     oferta['scoring'] = {'total': match['score'], 'razones': match['explicacion']}
                     oferta['matching'] = {k: match[k] for k in
                                           ('confianza', 'apto', 'excluyentes', 'requisitos', 'explicacion')}
+                    # La IA solo re-puntúa ofertas que YA pasaron excluyentes y filtros.
+                    if (config.get('matching_ia') and match['apto']
+                            and evaluaciones_ia < ia_agente.MAX_EVALUACIONES_POR_BUSQUEDA):
+                        ev = ia_agente.evaluar_oferta_ia(oferta, candidate, router)
+                        evaluaciones_ia += 1
+                        if ev:
+                            oferta['matching']['ia'] = ev
+                            oferta['matching']['puntaje_reglas'] = match['score']
+                            oferta['puntuacion'] = ia_agente.combinar_puntaje(match['score'], ev)
+                            oferta['scoring'] = {
+                                'total': oferta['puntuacion'],
+                                'razones': [*match['explicacion'],
+                                            f"IA ({ev['generado_con']}): afinidad {ev['afinidad']}/100, "
+                                            f"recomienda {ev['recomendacion']}. {ev['resumen']}".strip()]}
                     oferta['status'] = 'en_evaluacion' if match['apto'] else 'descartada'
                     guardado = marcar_historial(oferta, self.store, user_id, oferta['status'])
                     nuevas.append(guardado)
@@ -64,6 +102,7 @@ class AutoApplyEngine:
             'ofertas': nuevas,
             'errores': errores,
             'advertencias': advertencias,
+            'cargos_ia': cargos_ia,
             'timestamp': datetime.now(timezone.utc).isoformat(),
         }
 
