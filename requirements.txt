@@ -10,7 +10,7 @@ cryptography==41.0.7
 # antiguas no publican wheels para los Python recientes y el build fallaría al
 # intentar compilarlas desde el código fuente.
 psycopg2-binary>=2.9.10
-SQLAlchemy==2.0.23
+SQLAlchemy>=2.0.36,<2.1
 
 # Bot CV con Ollama
 PyPDF2==3.0.1
