@@ -1,0 +1,26 @@
+"""Muestra qué ve el worker en la base de datos (latido, usuarios y tareas en cola).
+
+    .venv\\Scripts\\python scripts\\diagnostico_worker.py
+
+Usa la DATABASE_URL del entorno. No imprime ni la URL ni datos personales.
+"""
+import logging
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+logging.disable(logging.CRITICAL)
+
+from autoapply.cola import COLECCION, ColaTrabajo  # noqa: E402
+from autoapply.storage import get_store  # noqa: E402
+
+store = get_store()
+print('Almacenamiento:', 'PostgreSQL' if store.persistente else 'JSON local (NO es la base de Vercel)')
+lat = store.get('worker_state', '_sistema', 'latido') or {}
+print('Latido guardado:', lat.get('ts') or 'ninguno', '| worker:', lat.get('worker') or '-')
+print('Usuarios con perfil:', len(store.owners('profiles')))
+cola = ColaTrabajo(store)
+for owner in store.owners(COLECCION):
+    for t in cola.listar(owner):
+        print(f"  tarea {t.get('accion')}: estado={t.get('estado')} intentos={t.get('intentos')} "
+              f"error={(t.get('ultimo_error') or '')[:120]}")
