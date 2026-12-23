@@ -24,3 +24,17 @@ for owner in store.owners(COLECCION):
     for t in cola.listar(owner):
         print(f"  tarea {t.get('accion')}: estado={t.get('estado')} intentos={t.get('intentos')} "
               f"error={(t.get('ultimo_error') or '')[:120]}")
+
+# Qué base es exactamente y qué contiene (solo conteos).
+if store.persistente:
+    from sqlalchemy import text
+    from autoapply.storage import TABLA
+    with store._pg.engine.connect() as conn:  # pylint: disable=protected-access
+        base, esquema = conn.execute(text('select current_database(), current_schema()')).one()
+        print(f'Base de datos: {base} | esquema: {esquema}')
+        try:
+            print('Cuentas de usuario (tabla users):', conn.execute(text('select count(*) from users')).scalar())
+        except Exception:  # noqa: BLE001
+            print('Cuentas de usuario: la tabla users no existe aquí')
+        filas = conn.execute(text(f'select collection, count(*) from {TABLA} group by 1 order by 1')).all()
+        print('Registros de Auto Apply:', ', '.join(f'{c}={n}' for c, n in filas) or 'ninguno')
