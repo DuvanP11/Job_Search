@@ -19,6 +19,20 @@ DISCOVERY → MATCHING → DOCUMENTOS → AUTORIZACIÓN → ENVÍO (navegador) �
 | Envío | `autoapply/browser/formulario.py` | Playwright. Dry-run por defecto |
 | Cola / worker | `autoapply/cola.py`, `pipeline.py`, `worker.py` | Reintentos con espera, recuperación tras caídas, sin tareas duplicadas |
 
+## Agente con Claude
+
+La forma más simple: en `/autoaplicar/ia` pega tu clave de Anthropic en **Claves de API** y elige `anthropic` como **Proveedor principal**.
+La clave se guarda cifrada (Fernet) en la base; la web y el worker la leen de ahí, así que no hace falta definir variables de entorno.
+La clave de cifrado se deriva de `AUTOAPPLY_SECRETS_KEY` si existe o, si no, del usuario/contraseña/base de `DATABASE_URL`
+(si cambias esa contraseña, vuelve a guardar las claves). También sigue funcionando `ANTHROPIC_API_KEY` como variable de entorno;
+una clave guardada en la pantalla tiene prioridad.
+En **Preferencias → Agente de IA** hay dos casillas:
+
+* **La IA propone los cargos** (`cargos_ia`): antes de cada búsqueda lee tu experiencia y estudios y añade hasta 6 cargos y sinónimos a los tuyos (tarea `busqueda`).
+* **La IA evalúa cada vacante** (`matching_ia`): lee la oferta completa contra tu perfil y da afinidad, fortalezas y brechas; el puntaje final es 50 % reglas + 50 % IA (máx. 25 evaluaciones por búsqueda). Solo se evalúan ofertas que ya pasaron los excluyentes.
+
+Con eso, el modo **Autónomo** (y `AUTOAPPLY_ENABLE_SUBMIT=1` en el worker) postula a las ofertas cuyo puntaje combinado supera tu mínimo; Claude también redacta el resumen del CV, la carta y las respuestas abiertas de los formularios, siempre validadas contra tu perfil.
+
 ## Modos
 
 * **Manual**: solo encuentra y evalúa.
@@ -51,8 +65,10 @@ Variables de entorno relevantes:
 | `SECRET_KEY` | Firma de sesiones. **Obligatoria en producción** (si falta, se usa una aleatoria por proceso y se registra un error) |
 | `DATABASE_URL` | PostgreSQL compartido por web y worker. Con JSON local el candado de archivo cubre varios procesos en la misma máquina |
 | `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TOKEN` | IA local/remota (prioridad gratuita) |
-| `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Proveedores opcionales; nunca se guardan en la base |
+| `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Proveedores opcionales (alternativa a guardarlas cifradas desde `/autoaplicar/ia`) |
+| `AUTOAPPLY_SECRETS_KEY` | Opcional: secreto propio para cifrar las claves guardadas (por defecto se deriva de `DATABASE_URL`) |
 | `AI_PROVIDER_ORDER` | Orden de proveedores, p. ej. `ollama,openrouter` |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT` | Modelo de Claude (por defecto `claude-haiku-5-5`) y esfuerzo de razonamiento (`low` por defecto) |
 | `AUTOAPPLY_ENABLE_SUBMIT=1` | **Habilita el envío real** (solo en el worker) |
 | `AUTOAPPLY_DATA_DIR`, `AUTOAPPLY_INTERVALO_SEG` | Carpeta de datos / pausa del worker |
 | `AUTOAPPLY_BUSQUEDA=cola\|directo` | Dónde se hace «Buscar ahora». Por defecto `cola` en Vercel (la petición muere a los 60 s) y `directo` en local |
@@ -63,6 +79,7 @@ Variables de entorno relevantes:
 **Railway (recomendado):** el repo trae `Dockerfile.worker` y `railway.json`. Crea un proyecto desde el repo y define
 `DATABASE_URL` (la misma de Vercel) y `OPENROUTER_API_KEY`. Sin `AUTOAPPLY_ENABLE_SUBMIT` el worker no envía nada real.
 En el Mac, para pruebas: `scripts/correr_worker_local.sh`.
+En Windows: `powershell -ExecutionPolicy Bypass -File scripts\correr_worker_local.ps1` (dry-run) o con `-EnvioReal`, que pide escribir `ENVIAR` y solo vale para esa ventana. `scripts\diagnostico_worker.py` muestra a qué base se conecta.
 
 Vercel (serverless) **no puede** ejecutar Playwright ni procesos largos: allí solo corre la web. El worker debe correr en tu Mac,
 un VPS o Railway (el `Procfile` ya declara el proceso `worker`), apuntando al mismo `DATABASE_URL`. La web solo encola y consulta: «Buscar ahora» crea una tarea `descubrir` en la cola y el worker la ejecuta (resultado en `/autoaplicar/cola`).

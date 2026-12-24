@@ -22,32 +22,40 @@ class AIRouter:
     """config: {tarea: [{'proveedor': 'ollama', 'modelo': 'qwen3:14b'}, ...]}"""
 
     def __init__(self, config: Optional[Dict[str, List[Dict[str, str]]]] = None,
-                 proveedores: Optional[Dict[str, AIProvider]] = None):
+                 proveedores: Optional[Dict[str, AIProvider]] = None,
+                 claves: Optional[Dict[str, str]] = None, principal: str = ''):
         self.config = config or {}
         self._inyectados = proveedores or {}
+        self._claves = claves or {}          # guardadas por el usuario; priman sobre el entorno
+        self.principal = principal if principal in REGISTRO else ''
+
+    def _crear(self, clave: str, modelo: Optional[str] = None) -> AIProvider:
+        if clave in self._inyectados:
+            return self._inyectados[clave]
+        if clave in self._claves:
+            return REGISTRO[clave](modelo=modelo or None, api_key=self._claves[clave])
+        return REGISTRO[clave](modelo=modelo or None)
+
+    def orden_por_defecto(self) -> List[str]:
+        if self.principal:
+            return [self.principal] + [c for c in ORDEN_POR_DEFECTO if c != self.principal]
+        env = os.getenv('AI_PROVIDER_ORDER')
+        return [c.strip() for c in env.split(',') if c.strip()] if env else list(ORDEN_POR_DEFECTO)
 
     def _orden(self, tarea: str) -> List[AIProvider]:
         if tarea not in TAREAS:
             raise ValueError(f'Tarea desconocida: {tarea}')
         entradas = self.config.get(tarea)
         if not entradas:
-            env = os.getenv('AI_PROVIDER_ORDER')
-            claves = [c.strip() for c in env.split(',')] if env else ORDEN_POR_DEFECTO
-            entradas = [{'proveedor': c} for c in claves]
-        salida = []
-        for e in entradas:
-            clave = e.get('proveedor')
-            if clave in self._inyectados:
-                salida.append(self._inyectados[clave])
-            elif clave in REGISTRO:
-                salida.append(REGISTRO[clave](modelo=e.get('modelo') or None))
-        return salida
+            entradas = [{'proveedor': c} for c in self.orden_por_defecto()]
+        return [self._crear(e['proveedor'], e.get('modelo')) for e in entradas
+                if e.get('proveedor') in self._inyectados or e.get('proveedor') in REGISTRO]
 
     def estado(self) -> List[Dict[str, Any]]:
         """Para la pantalla de configuración: qué hay y qué responde."""
         filas = []
         for clave in ORDEN_POR_DEFECTO:
-            p = self._inyectados.get(clave) or REGISTRO[clave]()
+            p = self._crear(clave)
             fila = p.descripcion()
             fila['disponible'] = p.disponible() if p.configurado() else False
             filas.append(fila)
@@ -103,9 +111,17 @@ def reset_router_for_tests(router: Optional[AIRouter] = None) -> None:
 
 
 def router_para_usuario(store, owner_id) -> AIRouter:
-    """Router con el proveedor/modelo que el usuario eligió por tarea (las claves siguen en el entorno)."""
-    cfg = (store.get('settings', owner_id, 'ia') or {}).get('tareas') or {}
+    """Router con lo que el usuario eligió en /autoaplicar/ia: proveedor por tarea, principal y claves."""
+    from .claves import claves_descifradas
+    ajustes = store.get('settings', owner_id, 'ia') or {}
+    cfg = ajustes.get('tareas') or {}
     limpio = {t: [{'proveedor': e['proveedor'], 'modelo': e.get('modelo', '')} for e in lista
                   if e.get('proveedor') in REGISTRO]
               for t, lista in cfg.items() if t in TAREAS and isinstance(lista, list)}
-    return AIRouter(config={t: v for t, v in limpio.items() if v})
+    try:
+        claves = claves_descifradas(store, owner_id)
+    except Exception:  # noqa: BLE001 - sin claves guardadas se usa el entorno
+        logger.warning('No se pudieron leer las claves guardadas', exc_info=True)
+        claves = {}
+    return AIRouter(config={t: v for t, v in limpio.items() if v}, claves=claves,
+                    principal=ajustes.get('principal') or '')

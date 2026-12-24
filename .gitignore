@@ -57,3 +57,4 @@ htmlcov/
 # Environment
 .env
 .env.local
+.venv/

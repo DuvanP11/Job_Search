@@ -18,6 +18,7 @@ from . import bitacora
 from .adapters import REGISTRO, listar_adapters
 from .ai import AIRouter, router_para_usuario
 from .ai.base import TAREAS
+from .ai.claves import PROVEEDORES_CON_CLAVE, borrar_clave, guardar_clave, resumen_claves
 from .ai.providers import REGISTRO as PROVEEDORES
 from .autorizacion import autorizar_envio
 from .browser import portales_con_envio
@@ -187,12 +188,39 @@ def ia():
             prov, modelo = request.form.get(f'prov_{t}', ''), request.form.get(f'modelo_{t}', '').strip()[:80]
             if prov in PROVEEDORES:
                 tareas[t] = [{'proveedor': prov, 'modelo': modelo}]
-        store.save('settings', owner, {'id': 'ia', 'tareas': tareas})
-        flash('Configuración de IA guardada. Las claves de API nunca se guardan aquí: van en variables de entorno.', 'success')
+        principal = request.form.get('principal', '')
+        store.save('settings', owner, {'id': 'ia', 'tareas': tareas,
+                                       'principal': principal if principal in PROVEEDORES else ''})
+        flash('Configuración de IA guardada.', 'success')
         return redirect(url_for('autoapply.ia'))
-    guardado = (store.get('settings', owner, 'ia') or {}).get('tareas') or {}
-    return render_template('autoapply_ia.html', estado=router_para_usuario(store, owner).estado(), tareas=TAREAS,
-                           guardado={t: (v[0] if v else {}) for t, v in guardado.items()}, proveedores=list(PROVEEDORES))
+    ajustes = store.get('settings', owner, 'ia') or {}
+    guardado = ajustes.get('tareas') or {}
+    router = router_para_usuario(store, owner)
+    return render_template('autoapply_ia.html', estado=router.estado(), tareas=TAREAS,
+                           guardado={t: (v[0] if v else {}) for t, v in guardado.items()}, proveedores=list(PROVEEDORES),
+                           principal=ajustes.get('principal') or '', orden=router.orden_por_defecto(),
+                           claves=resumen_claves(store, owner))
+
+
+@autoapply_bp.route('/ia/claves', methods=['POST'])
+@_requiere_login
+def ia_claves():
+    """Guarda o borra una clave de API. La clave nunca vuelve a mostrarse en claro."""
+    store, owner = get_store(), _user_id()
+    proveedor = request.form.get('proveedor', '')
+    if proveedor not in PROVEEDORES_CON_CLAVE:
+        abort(400)
+    nombre = PROVEEDORES_CON_CLAVE[proveedor]['nombre']
+    if request.form.get('accion') == 'borrar':
+        borrar_clave(store, owner, proveedor)
+        flash(f'Clave de {nombre} eliminada.', 'info')
+    else:
+        try:
+            guardar_clave(store, owner, proveedor, request.form.get('clave', ''))
+            flash(f'Clave de {nombre} guardada y cifrada. La web y el worker ya la usan.', 'success')
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+    return redirect(url_for('autoapply.ia'))
 
 
 # -------------------------------------------------------------- 11. Fuentes

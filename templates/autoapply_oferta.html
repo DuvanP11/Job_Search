@@ -70,6 +70,15 @@
                         {% if not job.matching.apto %}
                         <div class="alert alert-warning py-2">No apta: hay requisitos excluyentes sin cumplir.</div>
                         {% endif %}
+                        {% if job.matching.ia %}{% set ev = job.matching.ia %}
+                        <div class="alert {{ 'alert-success' if ev.recomendacion == 'postular' else 'alert-danger' if ev.recomendacion == 'descartar' else 'alert-info' }} py-2">
+                            <strong><i class="fas fa-robot"></i> Evaluación IA: {{ ev.afinidad }}/100 — recomienda {{ ev.recomendacion }}</strong>
+                            <span class="small text-muted">(reglas: {{ job.matching.puntaje_reglas }}/100 · {{ ev.generado_con }})</span>
+                            {% if ev.resumen %}<div>{{ ev.resumen }}</div>{% endif %}
+                            {% if ev.fortalezas %}<div class="small mt-1"><strong>Fortalezas:</strong> {{ ev.fortalezas|join('; ') }}</div>{% endif %}
+                            {% if ev.brechas %}<div class="small"><strong>Brechas:</strong> {{ ev.brechas|join('; ') }}</div>{% endif %}
+                        </div>
+                        {% endif %}
                         <table class="table table-sm">
                             <thead><tr><th>Requisito</th><th>Estado</th><th>Detalle</th></tr></thead>
                             <tbody>

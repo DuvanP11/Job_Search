@@ -18,6 +18,7 @@ import logging
 import os
 import signal
 import socket
+import threading
 import time
 
 from .pipeline import Orquestador, envio_real_habilitado
@@ -35,6 +36,18 @@ class AutoApplyWorker:
         logger.info('Señal de parada recibida; termino la tarea en curso.')
         self._parar = True
 
+    def _latidos(self, cada: int) -> None:
+        """Hilo aparte: latido cada `cada` segundos aunque una tarea tarde mucho."""
+        while not self._parar:
+            for _ in range(cada):
+                if self._parar:
+                    return
+                time.sleep(1)
+            try:
+                self.orquestador.latido(self.nombre)
+            except Exception:  # noqa: BLE001 - un latido fallido no detiene el worker
+                logger.warning('No se pudo registrar el latido', exc_info=True)
+
     def una_pasada(self) -> dict:
         return self.orquestador.tick(self.nombre)
 
@@ -46,6 +59,7 @@ class AutoApplyWorker:
                 pass
         logger.info('Worker %s iniciado. Envío real: %s', self.nombre,
                     'HABILITADO' if envio_real_habilitado() else 'deshabilitado (dry-run)')
+        threading.Thread(target=self._latidos, args=(60,), daemon=True, name='latido').start()
         i = 0
         while not self._parar:
             try:
@@ -61,6 +75,7 @@ class AutoApplyWorker:
                 if self._parar:
                     break
                 time.sleep(1)
+        self._parar = True                       # también detiene el hilo de latidos
 
 
 def main(argv=None):
