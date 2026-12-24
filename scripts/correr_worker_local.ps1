@@ -1,10 +1,16 @@
 ﻿# Corre el worker de AI Auto Apply en este PC (Windows) contra la base de datos de Vercel.
-# Pide las claves sin mostrarlas ni guardarlas en disco. NO activa el envío real.
+# Pide las claves sin mostrarlas ni guardarlas en disco.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\correr_worker_local.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\correr_worker_local.ps1             # dry-run: rellena, NO envía
+#   powershell -ExecutionPolicy Bypass -File scripts\correr_worker_local.ps1 -EnvioReal  # envía de verdad (pide confirmación)
 #
+# El envío real solo afecta a esta ventana: al cerrarla, la próxima vez vuelve a dry-run.
 # Para no escribirlas cada vez, defínelas antes como variables de usuario de Windows
 # (DATABASE_URL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY): el script las usa si ya existen.
+
+param(
+    [switch]$EnvioReal
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -49,8 +55,26 @@ if (-not $env:OPENROUTER_API_KEY) {
 }
 
 if (-not $env:AI_PROVIDER_ORDER) { $env:AI_PROVIDER_ORDER = 'anthropic,openrouter' }
+
+# --- Envío real (solo con -EnvioReal y confirmación escrita) ---------------------
 Remove-Item Env:AUTOAPPLY_ENABLE_SUBMIT -ErrorAction SilentlyContinue
+if ($EnvioReal) {
+    Write-Host ''
+    Write-Host '*** ENVÍO REAL ***' -ForegroundColor Yellow
+    Write-Host 'El agente pulsará "Enviar" en los formularios de Greenhouse/Lever de las ofertas que tú autorices'
+    Write-Host '(o que cumplan tus reglas si el modo Autónomo está activo). Una postulación enviada no se puede deshacer.'
+    $confirma = Read-Host 'Escribe ENVIAR para confirmar (cualquier otra cosa = dry-run)'
+    if ($confirma -ceq 'ENVIAR') {
+        $env:AUTOAPPLY_ENABLE_SUBMIT = '1'
+    } else {
+        Write-Host 'No confirmado: sigo en dry-run (rellena y verifica, no envía).' -ForegroundColor Yellow
+    }
+}
 
 Write-Host "Orden de IA: $($env:AI_PROVIDER_ORDER)"
-Write-Host 'Worker iniciado (envío real: deshabilitado). Ctrl+C para detenerlo.' -ForegroundColor Green
+if ($env:AUTOAPPLY_ENABLE_SUBMIT -eq '1') {
+    Write-Host 'Worker iniciado con ENVÍO REAL HABILITADO. Ctrl+C para detenerlo.' -ForegroundColor Red
+} else {
+    Write-Host 'Worker iniciado (envío real: deshabilitado). Ctrl+C para detenerlo.' -ForegroundColor Green
+}
 & .\.venv\Scripts\python.exe -m autoapply.worker
