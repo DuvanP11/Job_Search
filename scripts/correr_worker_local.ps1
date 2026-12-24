@@ -42,8 +42,12 @@ Write-Host "Base de datos: $hostDb"
 $env:DATABASE_URL = $db
 
 # --- Claude ------------------------------------------------------------------
-if (-not $env:ANTHROPIC_API_KEY) { $env:ANTHROPIC_API_KEY = Get-Limpio (Read-Secreto 'Pega tu ANTHROPIC_API_KEY (sk-ant-...)') }
-if ($env:ANTHROPIC_API_KEY -notmatch '^sk-ant-') {
+# Opcional: si la guardaste en la web (/autoaplicar/ia) el worker la lee de la base.
+if (-not $env:ANTHROPIC_API_KEY) {
+    $ak = Read-Secreto 'ANTHROPIC_API_KEY (Enter para usar la guardada en la web)'
+    if ($ak) { $env:ANTHROPIC_API_KEY = Get-Limpio $ak }
+}
+if ($env:ANTHROPIC_API_KEY -and $env:ANTHROPIC_API_KEY -notmatch '^sk-ant-') {
     Write-Host 'La clave de Anthropic debe empezar por sk-ant-' -ForegroundColor Red
     exit 1
 }
@@ -54,7 +58,6 @@ if (-not $env:OPENROUTER_API_KEY) {
     if ($or) { $env:OPENROUTER_API_KEY = Get-Limpio $or }
 }
 
-if (-not $env:AI_PROVIDER_ORDER) { $env:AI_PROVIDER_ORDER = 'anthropic,openrouter' }
 
 # --- Envío real (solo con -EnvioReal y confirmación escrita) ---------------------
 Remove-Item Env:AUTOAPPLY_ENABLE_SUBMIT -ErrorAction SilentlyContinue
@@ -71,7 +74,6 @@ if ($EnvioReal) {
     }
 }
 
-Write-Host "Orden de IA: $($env:AI_PROVIDER_ORDER)"
 if ($env:AUTOAPPLY_ENABLE_SUBMIT -eq '1') {
     Write-Host 'Worker iniciado con ENVÍO REAL HABILITADO. Ctrl+C para detenerlo.' -ForegroundColor Red
 } else {

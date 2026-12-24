@@ -21,8 +21,11 @@ DISCOVERY → MATCHING → DOCUMENTOS → AUTORIZACIÓN → ENVÍO (navegador) �
 
 ## Agente con Claude
 
-Con `ANTHROPIC_API_KEY` definida (en la web **y** en el worker), Claude queda disponible para todas las tareas de IA.
-Para que sea el primero en usarse: `AI_PROVIDER_ORDER=anthropic` o elígelo por tarea en `/autoaplicar/ia`.
+La forma más simple: en `/autoaplicar/ia` pega tu clave de Anthropic en **Claves de API** y elige `anthropic` como **Proveedor principal**.
+La clave se guarda cifrada (Fernet) en la base; la web y el worker la leen de ahí, así que no hace falta definir variables de entorno.
+La clave de cifrado se deriva de `AUTOAPPLY_SECRETS_KEY` si existe o, si no, del usuario/contraseña/base de `DATABASE_URL`
+(si cambias esa contraseña, vuelve a guardar las claves). También sigue funcionando `ANTHROPIC_API_KEY` como variable de entorno;
+una clave guardada en la pantalla tiene prioridad.
 En **Preferencias → Agente de IA** hay dos casillas:
 
 * **La IA propone los cargos** (`cargos_ia`): antes de cada búsqueda lee tu experiencia y estudios y añade hasta 6 cargos y sinónimos a los tuyos (tarea `busqueda`).
@@ -62,7 +65,8 @@ Variables de entorno relevantes:
 | `SECRET_KEY` | Firma de sesiones. **Obligatoria en producción** (si falta, se usa una aleatoria por proceso y se registra un error) |
 | `DATABASE_URL` | PostgreSQL compartido por web y worker. Con JSON local el candado de archivo cubre varios procesos en la misma máquina |
 | `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TOKEN` | IA local/remota (prioridad gratuita) |
-| `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Proveedores opcionales; nunca se guardan en la base |
+| `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Proveedores opcionales (alternativa a guardarlas cifradas desde `/autoaplicar/ia`) |
+| `AUTOAPPLY_SECRETS_KEY` | Opcional: secreto propio para cifrar las claves guardadas (por defecto se deriva de `DATABASE_URL`) |
 | `AI_PROVIDER_ORDER` | Orden de proveedores, p. ej. `ollama,openrouter` |
 | `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT` | Modelo de Claude (por defecto `claude-haiku-5-5`) y esfuerzo de razonamiento (`low` por defecto) |
 | `AUTOAPPLY_ENABLE_SUBMIT=1` | **Habilita el envío real** (solo en el worker) |
