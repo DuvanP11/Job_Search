@@ -44,6 +44,16 @@ class Orquestador:
         self.cola = ColaTrabajo(self.store)
         self.router = router
         self._ahora = ahora
+        self.tarea_en_curso = None      # (owner, tarea_id) mientras se procesa una tarea
+
+    def latido(self, worker: str = 'worker') -> None:
+        """Marca de vida del worker; la web la usa para saber si está activo."""
+        ahora = self._ahora or datetime.now(timezone.utc)
+        self.store.save('worker_state', '_sistema', {'id': 'latido', 'ts': ahora.isoformat(), 'worker': worker,
+                                                     'envio_real': envio_real_habilitado()})
+        actual = self.tarea_en_curso
+        if actual:                      # tareas largas: que no se den por abandonadas
+            self.cola.renovar(*actual)
 
     # ------------------------------------------------------------- utilidades
     def _router(self, owner):
@@ -256,8 +266,7 @@ class Orquestador:
         """Una pasada: descubrimientos que toquen + tareas pendientes. Idempotente y reanudable."""
         ahora = self._ahora or datetime.now(timezone.utc)
         hechos = {'descubrimientos': 0, 'tareas': 0}
-        self.store.save('worker_state', '_sistema', {'id': 'latido', 'ts': ahora.isoformat(), 'worker': worker,
-                                                     'envio_real': envio_real_habilitado()})
+        self.latido(worker)
         for owner in self.store.owners('profiles'):
             if self._toca_descubrir(owner, ahora):
                 try:
@@ -271,6 +280,10 @@ class Orquestador:
             if not reclamo:
                 break
             owner, tarea = reclamo
-            self.procesar_tarea(owner, tarea, aplicador=aplicador)
+            self.tarea_en_curso = (owner, tarea['id'])
+            try:
+                self.procesar_tarea(owner, tarea, aplicador=aplicador)
+            finally:
+                self.tarea_en_curso = None
             hechos['tareas'] += 1
         return hechos

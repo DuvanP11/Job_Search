@@ -252,3 +252,14 @@ def test_busqueda_que_falla_se_reintenta(mundo, monkeypatch):
     o.tick('w1')
     t = store.get('queue', 'u', t['id'])
     assert t['estado'] == 'pendiente' and 'portal caído' in t['ultimo_error']
+
+
+def test_latido_renueva_el_plazo_de_la_tarea_en_curso(mundo):
+    store, o, _ = mundo
+    tarea, _ = o.cola.encolar('u', 'j1', 'preparar')
+    o.cola.reclamar('w', lease_seg=1)
+    antes = store.get('queue', 'u', tarea['id'])['lease_hasta']
+    o.tarea_en_curso = ('u', tarea['id'])
+    o.latido('w')
+    assert store.get('queue', 'u', tarea['id'])['lease_hasta'] > antes
+    assert store.get('worker_state', '_sistema', 'latido')['worker'] == 'w'
